@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestor de Tareas por Proyectos</title>
+
+  <!-- SheetJS para Excel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    /* ── Reset & base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, Arial, sans-serif; background: #f8fafc; color: #111; font-size: 13px; }
+    input, select, textarea, button { font-family: inherit; font-size: 13px; }
+    button { cursor: pointer; }
+
+    /* ── Layout ──────────────────────────────────────────────── */
+    .page { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    @media (max-width: 640px) { .page { padding: 12px; } }
+
+    /* ── Header ──────────────────────────────────────────────── */
+    .app-header { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 0 24px; }
+    .app-header-inner { max-width: 1100px; margin: 0 auto; display: flex; align-items: center; gap: 12px; height: 52px; }
+    .app-header h1 { font-size: 16px; font-weight: 700; color: #111; }
+    .app-header .subtitle { font-size: 11px; color: #9ca3af; margin-left: auto; }
+
+    /* ── Cards ───────────────────────────────────────────────── */
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 16px; }
+
+    /* ── Buttons ─────────────────────────────────────────────── */
+    .btn { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 6px 12px; border-radius: 6px; border: 1px solid #e5e7eb; background: #fff; color: #374151; font-weight: 500; white-space: nowrap; transition: background .15s; }
+    .btn:hover { background: #f9fafb; }
+    .btn-primary { border: none; background: #2563eb; color: #fff; font-weight: 600; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-danger { border-color: #fecaca; color: #dc2626; }
+    .btn-danger:hover { background: #fef2f2; }
+    .btn-sm { padding: 3px 8px; font-size: 11px; }
+
+    /* ── Form inputs ─────────────────────────────────────────── */
+    .input { width: 100%; padding: 8px 10px; border: 1px solid #e5e7eb; border-radius: 6px; color: #111; background: #fff; outline: none; transition: border-color .15s; }
+    .input:focus { border-color: #2563eb; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: .4px; }
+
+    /* ── Badge ───────────────────────────────────────────────── */
+    .badge { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px; padding: 2px 7px; }
+
+    /* ── Progress bar ────────────────────────────────────────── */
+    .bar-track { background: #f3f4f6; border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 4px; transition: width .3s; }
+
+    /* ── Table ───────────────────────────────────────────────── */
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead th { padding: 7px 8px; text-align: left; font-size: 10px; color: #9ca3af; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; border-bottom: 2px solid #f3f4f6; white-space: nowrap; }
+    tbody td { padding: 8px; border-bottom: 1px solid #f9fafb; vertical-align: middle; }
+    tbody tr:hover td { background: #fafafa; }
+
+    /* ── Modal ───────────────────────────────────────────────── */
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal { background: #fff; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.15); }
+    .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.25rem; }
+    .modal-header h3 { font-size: 15px; font-weight: 700; }
+    .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #f3f4f6; }
+    .form-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 420px) { .form-grid2 { grid-template-columns: 1fr; } }
+
+    /* ── Tabs ────────────────────────────────────────────────── */
+    .tabs { display: flex; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px; }
+    .tab-btn { padding: 8px 14px; font-size: 12px; font-weight: 500; border: none; border-bottom: 2px solid transparent; background: transparent; color: #6b7280; cursor: pointer; }
+    .tab-btn.active { color: #2563eb; border-bottom-color: #2563eb; font-weight: 700; }
+
+    /* ── KPI grid ────────────────────────────────────────────── */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin-bottom: 1rem; }
+    .kpi-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; text-align: center; }
+    .kpi-card .kv { font-size: 22px; font-weight: 700; }
+    .kpi-card .kl { font-size: 9px; color: #6b7280; text-transform: uppercase; letter-spacing: .3px; margin-top: 3px; }
+
+    /* ── Charts grid ─────────────────────────────────────────── */
+    .charts-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1rem; }
+    @media (max-width: 640px) { .charts-row { grid-template-columns: 1fr 1fr; } }
+    .chart-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 8px; }
+    .chart-title { font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 10px; text-align: center; }
+
+    /* ── Project cards ───────────────────────────────────────── */
+    .proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    @media (max-width: 640px) { .proj-grid { grid-template-columns: 1fr; } }
+    .proj-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+    .proj-card-body { padding: 14px; cursor: pointer; }
+    .proj-card-footer { padding: 10px 14px; border-top: 1px solid #f3f4f6; display: flex; gap: 5px; }
+
+    /* ── Mobile task cards ───────────────────────────────────── */
+    .task-cards { display: flex; flex-direction: column; gap: 10px; }
+    .task-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; }
+
+    /* ── Overdue alert ───────────────────────────────────────── */
+    .alert-danger { background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: .75rem 1rem; margin-bottom: 1rem; }
+
+    /* ── Inline pct ──────────────────────────────────────────── */
+    .inline-pct { display: flex; align-items: center; gap: 6px; }
+    .inline-pct input[type=number] { width: 42px; font-size: 11px; padding: 2px 3px; text-align: center; border: 1px solid #e5e7eb; border-radius: 4px; }
+
+    /* ── Import drop zone ────────────────────────────────────── */
+    .drop-zone { border: 1.5px dashed #d1d5db; border-radius: 8px; padding: 1.25rem; text-align: center; cursor: pointer; transition: border-color .2s; }
+    .drop-zone:hover { border-color: #2563eb; }
+
+    /* ── Export dropdown ─────────────────────────────────────── */
+    .export-wrap { position: relative; display: inline-block; }
+    .export-menu { position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.1); z-index: 50; min-width: 200px; overflow: hidden; display: none; }
+    .export-menu.open { display: block; }
+    .export-item { padding: 10px 14px; font-size: 12px; color: #374151; cursor: pointer; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #f3f4f6; }
+    .export-item:last-child { border-bottom: none; }
+    .export-item:hover { background: #f9fafb; }
+
+    /* ── Toast ───────────────────────────────────────────────── */
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; border-radius: 8px; padding: 9px 18px; font-size: 12px; font-weight: 500; z-index: 300; box-shadow: 0 4px 16px rgba(0,0,0,.2); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s; }
+    #toast.show { opacity: 1; }
+
+    /* ── Color picker dots ───────────────────────────────────── */
+    .color-dot { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; transition: outline .15s; }
+    .color-dot.selected { outline: 3px solid currentColor; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+
+<!-- App Header -->
+<div class="app-header">
+  <div class="app-header-inner">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    <h1>Gestor de Tareas</h1>
+    <span class="subtitle" id="headerDate"></span>
+  </div>
+</div>
+
+<!-- Views -->
+<div id="viewHome" class="page"></div>
+<div id="viewProject" class="page" style="display:none"></div>
+<div id="viewDashboard" class="page" style="display:none"></div>
+
+<!-- Modals -->
+<div id="modalOverlay" class="overlay" style="display:none">
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────────
+const today = new Date().toISOString().split('T')[0];
+
+document.getElementById('headerDate').textContent =
+  new Date().toLocaleDateString('es-MX', { dateStyle: 'long' });
+
+const DEFAULT_CATALOGS = {
+  priorities: { Alta: '#dc2626', Media: '#d97706', Baja: '#16a34a' },
+  tags: ['Trabajo','Personal','Estudio','Urgente','Revisión','Diseño','Dev'],
+  responsables: ['Sin asignar','Ana García','Carlos López','María Torres','Luis Ramírez','Sofía Mendez','Jorge Ruiz']
+};
+
+const PROJECT_COLORS = ['#2563eb','#16a34a','#dc2626','#9333ea','#d97706','#0891b2','#be185d'];
+
+const SEED = [
+  { id:1, name:'Sitio Web Corporativo', color:'#2563eb', start:'2026-04-28', end:'2026-06-01',
+    tasks:[
+      {id:1,name:'Diseño de wireframes',pct:100,priority:'Alta',start:'2026-04-28',end:'2026-05-10',tag:'Diseño',responsable:'Ana García',notes:''},
+      {id:2,name:'Desarrollo frontend',pct:60,priority:'Alta',start:'2026-05-05',end:'2026-05-25',tag:'Dev',responsable:'Carlos López',notes:''},
+      {id:3,name:'Integración API',pct:0,priority:'Media',start:'2026-05-20',end:'2026-06-01',tag:'Dev',responsable:'Sin asignar',notes:''},
+    ]},
+  { id:2, name:'Campaña Marketing Q2', color:'#16a34a', start:'2026-04-20', end:'2026-05-20',
+    tasks:[
+      {id:1,name:'Brief creativo',pct:100,priority:'Alta',start:'2026-04-20',end:'2026-04-30',tag:'Trabajo',responsable:'María Torres',notes:''},
+      {id:2,name:'Producción de videos',pct:45,priority:'Alta',start:'2026-05-01',end:'2026-05-20',tag:'Diseño',responsable:'Luis Ramírez',notes:''},
+    ]}
+];
+
+function load(key, def){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):def; }catch{ return def; } }
+function store(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch{} }
+
+let projects  = load('gt_projects', SEED);
+let catalogs  = load('gt_catalogs', DEFAULT_CATALOGS);
+let activeId  = null;
+let currentView = 'home';
+
+function saveProjects(){ store('gt_projects', projects); }
+function saveCatalogs(){ store('gt_catalogs', catalogs); }
+
+// ── Helpers ───────────────────────────────────────────────────────
+function pctToStatus(p){ return p===100?'Completada':p>0?'En progreso':'Pendiente'; }
+function statusColor(p){ return p===100?'#16a34a':p>0?'#2563eb':'#6b7280'; }
+function progressColor(p){ return p>=75?'#16a34a':p>=40?'#d97706':'#dc2626'; }
+
+function badge(color, label){
+  return `<span class="badge" style="color:${color};background:${color}18">${label}</span>`;
+}
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+function getProject(){ return projects.find(p=>p.id===activeId); }
+
+function avgPct(tasks){
+  return tasks.length ? Math.round(tasks.reduce((s,t)=>s+t.pct,0)/tasks.length) : 0;
+}
+
+function progressBarHtml(pct, height=6){
+  return `<div class="bar-track" style="height:${height}px"><div class="bar-fill" style="width:${pct}%;background:${progressColor(pct)}"></div></div>`;
+}
+
+// ── View switching ────────────────────────────────────────────────
+function showView(name){
+  currentView = name;
+  ['Home','Project','Dashboard'].forEach(v=>{
+    document.getElementById('view'+v).style.display = v.toLowerCase()===name?'block':'none';
+  });
+}
+
+// ── Modal ─────────────────────────────────────────────────────────
+function openModal(html){
+  document.getElementById('modalBox').innerHTML = html;
+  document.getElementById('modalOverlay').style.display = 'flex';
+}
+function closeModal(){
+  document.getElementById('modalOverlay').style.display = 'none';
+}
+document.getElementById('modalOverlay').addEventListener('click', e=>{
+  if(e.target===document.getElementById('modalOverlay')) closeModal();
+});
+
+// ── HOME VIEW ─────────────────────────────────────────────────────
+function renderHome(){
+  showView('home');
+  const el = document.getElementById('viewHome');
+  const cards = projects.map(p=>{
+    const total=p.tasks.length, avg=avgPct(p.tasks);
+    const done=p.tasks.filter(t=>t.pct===100).length;
+    const inprog=p.tasks.filter(t=>t.pct>0&&t.pct<100).length;
+    const over=p.tasks.filter(t=>t.pct<100&&t.end&&t.end<today).length;
+    const badges=[
+      done>0?badge('#16a34a',`${done} listas`):'',
+      inprog>0?badge('#2563eb',`${inprog} activas`):'',
+      over>0?badge('#dc2626',`${over} vencidas`):'',
+    ].join('');
+    return `<div class="proj-card">
+      <div style="height:3px;background:${p.color}"></div>
+      <div class="proj-card-body" onclick="openProject(${p.id})">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+          <div style="width:9px;height:9px;border-radius:50%;background:${p.color};flex-shrink:0"></div>
+          <span style="font-weight:600;font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span>
+        </div>
+        ${(p.start||p.end)?`<div style="font-size:10px;color:#9ca3af;margin-bottom:8px">${p.start||'—'} → ${p.end||'—'}</div>`:''}
+        ${progressBarHtml(avg,5)}
+        <div style="font-size:10px;color:#9ca3af;margin:5px 0 8px">${avg}% · ${total} tarea${total!==1?'s':''}</div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">${badges}</div>
+      </div>
+      <div class="proj-card-footer">
+        <button class="btn btn-sm" style="flex:1" onclick="openProject(${p.id})">Abrir</button>
+        <button class="btn btn-sm" onclick="editProject(${p.id})">✏</button>
+        <button class="btn btn-sm" onclick="copyProject(${p.id})">⧉</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteProject(${p.id})">✕</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:1.5rem">
+      <h2 style="font-size:${window.innerWidth<640?'16px':'20px'};font-weight:700;flex:1">Proyectos</h2>
+      <button class="btn" onclick="openSettings()">⚙ Configuración</button>
+      <button class="btn btn-primary" onclick="newProject()">+ Nuevo</button>
+    </div>
+    ${projects.length===0?`<div style="text-align:center;padding:4rem 0;color:#9ca3af"><div style="font-size:32px;margin-bottom:8px">📋</div><p>Sin proyectos. ¡Crea el primero!</p></div>`:''}
+    <div class="proj-grid">${cards}</div>`;
+}
+
+// ── PROJECT VIEW ──────────────────────────────────────────────────
+function openProject(id){ activeId=id; renderProject(); }
+
+function renderProject(){
+  showView('project');
+  const p = getProject(); if(!p) return renderHome();
+  const tasks = p.tasks;
+  const total=tasks.length, avg=avgPct(tasks);
+  const isMobile = window.innerWidth<640;
+
+  const tableRows = tasks.map(t=>{
+    const over=t.pct<100&&t.end&&t.end<today;
+    const prioColor=catalogs.priorities[t.priority]||'#6b7280';
+    return `<tr>
+      <td style="color:#6b7280;white-space:nowrap">${t.start||'—'}</td>
+      <td style="color:${over?'#dc2626':'#6b7280'};white-space:nowrap">${t.end||'—'}</td>
+      <td style="font-weight:500;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${t.name}</td>
+      <td style="white-space:nowrap">${t.responsable||'—'}</td>
+      <td>${badge(prioColor,t.priority)}</td>
+      <td style="color:#6b7280">${t.tag}</td>
+      <td style="min-width:150px">
+        <div class="inline-pct">
+          <div class="bar-track" style="flex:1;height:5px"><div class="bar-fill" style="width:${t.pct}%;background:${progressColor(t.pct)}"></div></div>
+          <input type="number" min="0" max="100" value="${t.pct}" onchange="updatePct(${t.id},this.value)"/>
+          <span style="font-size:10px;color:#9ca3af">%</span>
+        </div>
+      </td>
+      <td>${badge(statusColor(t.pct),pctToStatus(t.pct))}</td>
+      <td style="white-space:nowrap">
+        <button class="btn btn-sm" onclick="editTask(${t.id})">✏</button>
+        <button class="btn btn-sm" onclick="copyTask(${t.id})">⧉</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteTask(${t.id})">✕</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const mobileCards = tasks.map(t=>{
+    const over=t.pct<100&&t.end&&t.end<today;
+    const prioColor=catalogs.priorities[t.priority]||'#6b7280';
+    return `<div class="task-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+        <span style="font-weight:600;flex:1;margin-right:8px">${t.name}</span>
+        <div style="display:flex;gap:4px">
+          <button class="btn btn-sm" onclick="editTask(${t.id})">✏</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteTask(${t.id})">✕</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px">
+        ${badge(prioColor,t.priority)} ${badge(statusColor(t.pct),pctToStatus(t.pct))}
+        <span style="font-size:10px;color:#9ca3af">${t.tag}</span>
+      </div>
+      <div style="font-size:11px;color:#6b7280;margin-bottom:6px">${t.responsable||'—'} · ${t.start||'—'} → <span style="color:${over?'#dc2626':'inherit'}">${t.end||'—'}</span></div>
+      <div class="inline-pct">
+        <div class="bar-track" style="flex:1;height:5px"><div class="bar-fill" style="width:${t.pct}%;background:${progressColor(t.pct)}"></div></div>
+        <input type="number" min="0" max="100" value="${t.pct}" onchange="updatePct(${t.id},this.value)"/>
+        <span style="font-size:10px;color:#9ca3af">%</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('viewProject').innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:1.25rem;flex-wrap:wrap">
+      <button class="btn" onclick="renderHome()">←</button>
+      <div style="width:10px;height:10px;border-radius:50%;background:${p.color};flex-shrink:0"></div>
+      <h2 style="margin:0;font-size:${isMobile?'15px':'18px'};font-weight:700;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</h2>
+      <button class="btn" style="color:${p.color};border-color:${p.color}44" onclick="renderDashboard()">Dashboard</button>
+      <button class="btn" onclick="editProject(${p.id})">Editar</button>
+      <button class="btn btn-danger" onclick="deleteProject(${p.id})">✕</button>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:1rem">
+      <div style="flex:1">${progressBarHtml(avg,8)}</div>
+      <span style="font-size:11px;color:#9ca3af;white-space:nowrap">${avg}% · ${total} tareas</span>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap;align-items:center">
+      <div class="export-wrap">
+        <button class="btn" onclick="toggleExport(this)">⬇ Exportar ▾</button>
+        <div class="export-menu" id="exportMenu">
+          <div class="export-item" onclick="doExportExcel()">📊 Excel — Tareas</div>
+          <div class="export-item" onclick="doExportPdfTasks()">📄 PDF — Tareas</div>
+          <div class="export-item" onclick="doExportPdfDash()">📈 PDF — Dashboard</div>
+          <div class="export-item" onclick="doExportHtmlTasks()">🌐 HTML — Tareas</div>
+          <div class="export-item" onclick="doExportHtmlDash()">🌐 HTML — Dashboard</div>
+        </div>
+      </div>
+      <button class="btn" onclick="openImport()">📂 Importar</button>
+      <button class="btn btn-primary" style="background:${p.color};margin-left:auto" onclick="newTask()">+ Tarea</button>
+    </div>
+
+    ${!isMobile
+      ? `<div class="tbl-wrap"><table>
+          <thead><tr><th>Inicio</th><th>Fin</th><th>Tarea</th><th>Responsable</th><th>Prioridad</th><th>Etiqueta</th><th>% Avance</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${tableRows||`<tr><td colspan="9" style="text-align:center;padding:2rem;color:#9ca3af">Sin tareas. ¡Agrega una!</td></tr>`}</tbody>
+        </table></div>`
+      : `<div class="task-cards">${mobileCards||`<p style="text-align:center;padding:2rem;color:#9ca3af">Sin tareas.</p>`}</div>`
+    }`;
+}
+
+// ── Export helpers ────────────────────────────────────────────────
+function toggleExport(btn){
+  const m = document.getElementById('exportMenu');
+  m.classList.toggle('open');
+  document.addEventListener('click', function handler(e){
+    if(!btn.parentElement.contains(e.target)){ m.classList.remove('open'); document.removeEventListener('click',handler); }
+  });
+}
+
+function downloadFile(html, filename){
+  const blob = new Blob([html],{type:'text/html;charset=utf-8'});
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); document.body.removeChild(a); },1000);
+}
+
+function doExportExcel(){
+  const p=getProject();
+  const rows=p.tasks.map(t=>({'Nombre':t.name,'Fecha inicio':t.start,'Fecha fin':t.end,'Prioridad':t.priority,'Etiqueta':t.tag,'Responsable':t.responsable,'% Avance':t.pct,'Estado':pctToStatus(t.pct),'Notas':t.notes}));
+  const ws=XLSX.utils.json_to_sheet(rows);
+  ws['!cols']=[{wch:28},{wch:13},{wch:13},{wch:10},{wch:12},{wch:18},{wch:10},{wch:14},{wch:30}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Tareas');
+  XLSX.writeFile(wb,`${p.name} - Tareas.xlsx`);
+  showToast('Excel generado ✓');
+}
+
+function doExportPdfTasks(){ const p=getProject(); downloadFile(buildTasksPdfHtml(p,p.tasks),`${p.name} - Tareas.html`); showToast('PDF de tareas listo ✓'); }
+function doExportPdfDash(){ const p=getProject(); downloadFile(buildDashboardPdfHtml(p),`${p.name} - Dashboard.html`); showToast('PDF de dashboard listo ✓'); }
+function doExportHtmlTasks(){ const p=getProject(); downloadFile(buildTasksWebHtml(p,p.tasks),`${p.name} - Tareas-web.html`); showToast('HTML de tareas listo ✓'); }
+function doExportHtmlDash(){ const p=getProject(); downloadFile(buildDashboardWebHtml(p),`${p.name} - Dashboard-web.html`); showToast('HTML de dashboard listo ✓'); }
+
+// ── DASHBOARD VIEW ────────────────────────────────────────────────
+function renderDashboard(){
+  showView('dashboard');
+  const p=getProject(); if(!p) return renderHome();
+  const tasks=p.tasks, total=tasks.length;
+  const done=tasks.filter(t=>t.pct===100).length;
+  const inprog=tasks.filter(t=>t.pct>0&&t.pct<100).length;
+  const pending=tasks.filter(t=>t.pct===0).length;
+  const avg=avgPct(tasks);
+  const overdue=tasks.filter(t=>t.pct<100&&t.end&&t.end<today);
+
+  const respMap={}; tasks.forEach(t=>{ const r=t.responsable||'Sin asignar'; respMap[r]=(respMap[r]||0)+1; });
+  const respEntries=Object.entries(respMap).sort((a,b)=>b[1]-a[1]);
+
+  const statusData=[{l:'Completada',c:done,col:'#16a34a'},{l:'En progreso',c:inprog,col:'#2563eb'},{l:'Pendiente',c:pending,col:'#6b7280'}];
+  const prioData=Object.keys(catalogs.priorities).map(k=>({l:k,c:tasks.filter(t=>t.priority===k).length,col:catalogs.priorities[k]}));
+  const respData=respEntries.map(([r,c])=>({l:r==='Sin asignar'?'S/A':r.split(' ')[0],c,col:'#2563eb'}));
+
+  const taskRows=tasks.map(t=>{
+    const over=t.pct<100&&t.end&&t.end<today;
+    return `<tr>
+      <td style="color:#6b7280">${t.start||'—'}</td>
+      <td style="color:${over?'#dc2626':'#6b7280'}">${t.end||'—'}</td>
+      <td style="font-weight:500">${t.name}</td>
+      <td style="color:#374151">${t.responsable||'—'}</td>
+      <td><div style="display:flex;align-items:center;gap:6px"><div class="bar-track" style="width:60px;height:5px"><div class="bar-fill" style="width:${t.pct}%;background:${progressColor(t.pct)}"></div></div><span style="font-size:10px;font-weight:600;color:${progressColor(t.pct)}">${t.pct}%</span></div></td>
+      <td>${badge(statusColor(t.pct),pctToStatus(t.pct))}</td>
+    </tr>`;
+  }).join('');
+
+  document.getElementById('viewDashboard').innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:1.5rem;flex-wrap:wrap">
+      <button class="btn" onclick="renderProject()">← Volver</button>
+      <div style="width:10px;height:10px;border-radius:50%;background:${p.color}"></div>
+      <h2 style="margin:0;font-size:16px;font-weight:700;flex:1">Dashboard — ${p.name}</h2>
+      <button class="btn" onclick="doExportPdfDash()">📥 PDF</button>
+      <button class="btn" onclick="doExportHtmlDash()">🌐 HTML</button>
+    </div>
+
+    <div class="kpi-grid">
+      ${[{l:'Total',v:total,c:'#111'},{l:'Completadas',v:done,c:'#16a34a'},{l:'En progreso',v:inprog,c:'#2563eb'},{l:'Pendientes',v:pending,c:'#6b7280'},{l:'Vencidas',v:overdue.length,c:overdue.length>0?'#dc2626':'#111'}]
+        .map(m=>`<div class="kpi-card"><div class="kv" style="color:${m.c}">${m.v}</div><div class="kl">${m.l}</div></div>`).join('')}
+    </div>
+
+    <div class="charts-row">
+      <div class="chart-card"><div class="chart-title">Avance promedio</div>${svgBullet(avg)}</div>
+      <div class="chart-card"><div class="chart-title">Por estado</div>${svgColumns(statusData)}</div>
+      <div class="chart-card"><div class="chart-title">Por prioridad</div>${svgColumns(prioData)}</div>
+      <div class="chart-card"><div class="chart-title">Por responsable</div>${svgColumns(respData)}</div>
+    </div>
+
+    ${overdue.length>0?`<div class="alert-danger" style="margin-bottom:1rem">
+      <div style="font-size:11px;font-weight:700;color:#dc2626;margin-bottom:6px">VENCIDAS (${overdue.length})</div>
+      ${overdue.map(t=>`<div style="font-size:11px;color:#dc2626;padding:2px 0">• ${t.name} — ${t.end} — ${t.pct}%</div>`).join('')}
+    </div>`:''}
+
+    <div class="card">
+      <div style="font-size:12px;font-weight:600;margin-bottom:10px">Listado de tareas</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Inicio</th><th>Fin</th><th>Actividad</th><th>Responsable</th><th>Avance</th><th>Estado</th></tr></thead>
+        <tbody>${taskRows}</tbody>
+      </table></div>
+    </div>`;
+}
+
+// ── SVG charts ────────────────────────────────────────────────────
+function svgBullet(pct){
+  const W=160,H=100,pad=14,bw=W-pad*2;
+  const ranges=[{end:40,col:'#fee2e2'},{end:75,col:'#fef9c3'},{end:100,col:'#dcfce7'}];
+  const trackY=30, barH=16;
+  const xp=p=>pad+(p/100)*bw;
+  const col=progressColor(pct);
+  const fillW=(pct/100)*bw;
+  const labelX=Math.min(pad+fillW, W-pad-2);
+  const anchor=pct>90?'end':'middle';
+
+  const rangeRects=ranges.map((r,i)=>{
+    const x0=i===0?pad:xp(ranges[i-1].end);
+    return `<rect x="${x0}" y="${trackY}" width="${xp(r.end)-x0}" height="${barH}" fill="${r.col}"/>`;
+  }).join('');
+
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">
+    ${rangeRects}
+    <rect x="${pad}" y="${trackY}" width="${bw}" height="${barH}" fill="none" stroke="#e5e7eb" stroke-width="1"/>
+    <rect x="${pad}" y="${trackY+4}" width="${fillW}" height="${barH-8}" rx="2" fill="${col}"/>
+    <line x1="${xp(100)}" y1="${trackY-4}" x2="${xp(100)}" y2="${trackY+barH+4}" stroke="#374151" stroke-width="2.5" stroke-linecap="round"/>
+    <text x="${labelX}" y="${trackY-6}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="${col}" font-family="system-ui,Arial,sans-serif">${pct}%</text>
+    <text x="${pad}" y="${trackY+barH+14}" font-size="8" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">0%</text>
+    <text x="${xp(40)}" y="${trackY+barH+14}" text-anchor="middle" font-size="8" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">40%</text>
+    <text x="${xp(75)}" y="${trackY+barH+14}" text-anchor="middle" font-size="8" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">75%</text>
+    <text x="${xp(100)}" y="${trackY+barH+14}" text-anchor="end" font-size="8" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">100%</text>
+    ${[{c:'#fee2e2',l:'Bajo'},{c:'#fef9c3',l:'Medio'},{c:'#dcfce7',l:'Alto'}].map((lg,i)=>
+      `<rect x="${pad+i*44}" y="${H-10}" width="8" height="7" fill="${lg.c}" stroke="#e5e7eb" stroke-width=".5"/>
+       <text x="${pad+i*44+10}" y="${H-3}" font-size="7.5" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">${lg.l}</text>`
+    ).join('')}
+  </svg>`;
+}
+
+function svgColumns(data){
+  const maxVal=Math.max(...data.map(d=>d.c),1);
+  const barW=32, gap=10, chartH=80, svgH=chartH+24;
+  const totalW=data.length*(barW+gap)+gap;
+  const bars=data.map((d,i)=>{
+    const bh=Math.max((d.c/maxVal)*chartH, d.c>0?3:0);
+    const x=i*(barW+gap)+gap, y=chartH-bh;
+    const lbl=d.l.length>7?d.l.slice(0,6)+'…':d.l;
+    return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${d.col}" opacity=".85"/>
+    ${d.c>0?`<text x="${x+barW/2}" y="${y-4}" text-anchor="middle" font-size="10" font-weight="700" fill="${d.col}" font-family="system-ui,Arial,sans-serif">${d.c}</text>`:''}
+    <text x="${x+barW/2}" y="${chartH+14}" text-anchor="middle" font-size="8.5" fill="#9ca3af" font-family="system-ui,Arial,sans-serif">${lbl}</text>`;
+  }).join('');
+  return `<svg width="${Math.max(totalW,120)}" height="${svgH}" viewBox="0 0 ${Math.max(totalW,120)} ${svgH}" xmlns="http://www.w3.org/2000/svg" style="overflow:visible">${bars}</svg>`;
+}
+
+// ── TASK CRUD ─────────────────────────────────────────────────────
+function newTask(){ openTaskModal(null); }
+function editTask(id){ const p=getProject(); openTaskModal(p.tasks.find(t=>t.id===id)); }
+
+function openTaskModal(task){
+  const p=getProject();
+  const f=task||{name:'',pct:0,priority:Object.keys(catalogs.priorities)[1]||'Media',start:'',end:'',tag:catalogs.tags[0]||'',responsable:catalogs.responsables[0]||'',notes:''};
+  const prioOpts=Object.keys(catalogs.priorities).map(k=>`<option ${k===f.priority?'selected':''}>${k}</option>`).join('');
+  const tagOpts=catalogs.tags.map(k=>`<option ${k===f.tag?'selected':''}>${k}</option>`).join('');
+  const respOpts=catalogs.responsables.map(k=>`<option ${k===f.responsable?'selected':''}>${k}</option>`).join('');
+  openModal(`
+    <div class="modal-header"><h3>${task?'Editar tarea':'Nueva tarea'}</h3><button class="btn" onclick="closeModal()" style="border:none;font-size:16px;color:#9ca3af">✕</button></div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="field"><label>Nombre *</label><input class="input" id="tf_name" placeholder="Nombre de la tarea" value="${f.name}"/></div>
+      <div class="form-grid2">
+        <div class="field"><label>Fecha inicio</label><input type="date" class="input" id="tf_start" value="${f.start}"/></div>
+        <div class="field"><label>Fecha fin</label><input type="date" class="input" id="tf_end" value="${f.end}"/></div>
+      </div>
+      <div id="tf_dateErr" style="font-size:11px;color:#dc2626;display:none">⚠ Fecha fin anterior a inicio</div>
+      <div class="form-grid2">
+        <div class="field"><label>Prioridad</label><select class="input" id="tf_prio">${prioOpts}</select></div>
+        <div class="field"><label>Etiqueta</label><select class="input" id="tf_tag">${tagOpts}</select></div>
+      </div>
+      <div class="field"><label>Responsable</label><select class="input" id="tf_resp">${respOpts}</select></div>
+      <div class="field">
+        <label>% Avance — <span id="tf_pctLabel">${f.pct}% (${pctToStatus(f.pct)})</span></label>
+        <div style="display:flex;align-items:center;gap:10px">
+          <input type="range" min="0" max="100" step="5" value="${f.pct}" id="tf_pct" style="flex:1;accent-color:${p.color}" oninput="updateTaskPctSlider(this.value)"/>
+          <span id="tf_pctVal" style="font-size:13px;font-weight:600;min-width:36px;text-align:right;color:${progressColor(f.pct)}">${f.pct}%</span>
+        </div>
+      </div>
+      <div class="field"><label>Notas</label><textarea class="input" id="tf_notes" rows="2" placeholder="Comentarios…">${f.notes||''}</textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" style="background:${p.color}" onclick="saveTask(${task?task.id:'null'})">Guardar</button>
+    </div>`);
+}
+
+function updateTaskPctSlider(val){
+  document.getElementById('tf_pctVal').textContent=val+'%';
+  document.getElementById('tf_pctLabel').textContent=`${val}% (${pctToStatus(Number(val))})`;
+  document.getElementById('tf_pctVal').style.color=progressColor(Number(val));
+}
+
+function saveTask(id){
+  const name=document.getElementById('tf_name').value.trim();
+  if(!name){ alert('El nombre es requerido.'); return; }
+  const start=document.getElementById('tf_start').value;
+  const end=document.getElementById('tf_end').value;
+  if(start&&end&&end<start){ document.getElementById('tf_dateErr').style.display='block'; return; }
+  const task={ id:id||Date.now(), name, pct:Number(document.getElementById('tf_pct').value),
+    priority:document.getElementById('tf_prio').value, start, end,
+    tag:document.getElementById('tf_tag').value, responsable:document.getElementById('tf_resp').value,
+    notes:document.getElementById('tf_notes').value };
+  projects=projects.map(p=>{ if(p.id!==activeId)return p;
+    if(id)return{...p,tasks:p.tasks.map(t=>t.id===id?task:t)};
+    return{...p,tasks:[...p.tasks,task]}; });
+  saveProjects(); closeModal(); renderProject();
+}
+
+function deleteTask(id){
+  if(!confirm('¿Eliminar esta tarea?'))return;
+  projects=projects.map(p=>p.id!==activeId?p:{...p,tasks:p.tasks.filter(t=>t.id!==id)});
+  saveProjects(); renderProject();
+}
+
+function copyTask(id){
+  const p=getProject(); const t=p.tasks.find(t=>t.id===id);
+  const copy={...t,id:Date.now(),name:t.name+' (copia)'};
+  projects=projects.map(pr=>pr.id!==activeId?pr:{...pr,tasks:[...pr.tasks,copy]});
+  saveProjects(); renderProject(); showToast('Tarea duplicada ✓');
+}
+
+function updatePct(id,val){
+  const pct=Math.min(100,Math.max(0,Number(val)));
+  projects=projects.map(p=>{ if(p.id!==activeId)return p; return{...p,tasks:p.tasks.map(t=>t.id===id?{...t,pct}:t)}; });
+  saveProjects();
+}
+
+// ── PROJECT CRUD ──────────────────────────────────────────────────
+function newProject(){ openProjectModal(null); }
+function editProject(id){ openProjectModal(projects.find(p=>p.id===id)); }
+
+function openProjectModal(proj){
+  const f=proj||{name:'',color:PROJECT_COLORS[0],start:'',end:''};
+  const colorDots=PROJECT_COLORS.map(c=>`<div class="color-dot${c===f.color?' selected':''}" style="background:${c};outline-color:${c}" onclick="selectColor('${c}',this)" data-color="${c}"></div>`).join('');
+  openModal(`
+    <div class="modal-header"><h3>${proj?'Editar proyecto':'Nuevo proyecto'}</h3><button class="btn" onclick="closeModal()" style="border:none;font-size:16px;color:#9ca3af">✕</button></div>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="field"><label>Nombre *</label><input class="input" id="pf_name" placeholder="Nombre del proyecto" value="${f.name}" oninput="updateProjPreview()"/></div>
+      <div class="form-grid2">
+        <div class="field"><label>Fecha inicio</label><input type="date" class="input" id="pf_start" value="${f.start}"/></div>
+        <div class="field"><label>Fecha fin</label><input type="date" class="input" id="pf_end" value="${f.end}"/></div>
+      </div>
+      <div id="pf_dateErr" style="font-size:11px;color:#dc2626;display:none">⚠ Fecha fin anterior a inicio</div>
+      <div class="field"><label>Color</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;padding:10px;background:#f9fafb;border-radius:8px;border:1px solid #e5e7eb" id="colorPicker">${colorDots}</div>
+      </div>
+      <div id="pf_preview" style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;border:1.5px solid ${f.color};background:${f.color}0d">
+        <div id="pf_dot" style="width:10px;height:10px;border-radius:50%;background:${f.color}"></div>
+        <span id="pf_previewName" style="font-size:13px;font-weight:500">${f.name||'Vista previa'}</span>
+      </div>
+    </div>
+    <input type="hidden" id="pf_color" value="${f.color}"/>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="pf_saveBtn" style="background:${f.color}" onclick="saveProject(${proj?proj.id:'null'})">Guardar</button>
+    </div>`);
+}
+
+function selectColor(c, el){
+  document.getElementById('pf_color').value=c;
+  document.querySelectorAll('.color-dot').forEach(d=>d.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('pf_preview').style.borderColor=c;
+  document.getElementById('pf_preview').style.background=c+'0d';
+  document.getElementById('pf_dot').style.background=c;
+  document.getElementById('pf_saveBtn').style.background=c;
+}
+
+function updateProjPreview(){
+  const n=document.getElementById('pf_name').value;
+  document.getElementById('pf_previewName').textContent=n||'Vista previa';
+}
+
+function saveProject(id){
+  const name=document.getElementById('pf_name').value.trim();
+  if(!name){ alert('El nombre es requerido.'); return; }
+  const start=document.getElementById('pf_start').value;
+  const end=document.getElementById('pf_end').value;
+  if(start&&end&&end<start){ document.getElementById('pf_dateErr').style.display='block'; return; }
+  const color=document.getElementById('pf_color').value;
+  if(id){ projects=projects.map(p=>p.id===id?{...p,name,color,start,end}:p); }
+  else { projects=[...projects,{id:Date.now(),name,color,start,end,tasks:[]}]; }
+  saveProjects(); closeModal(); renderHome();
+}
+
+function deleteProject(id){
+  if(!confirm('¿Eliminar este proyecto y todas sus tareas?'))return;
+  projects=projects.filter(p=>p.id!==id);
+  saveProjects(); renderHome();
+}
+
+function copyProject(id){
+  const p=projects.find(p=>p.id===id);
+  const copy={...p,id:Date.now(),name:p.name+' (copia)',tasks:p.tasks.map(t=>({...t,id:Date.now()+Math.random()}))};
+  projects=[...projects,copy];
+  saveProjects(); renderHome(); showToast('Proyecto duplicado ✓');
+}
+
+// ── IMPORT ────────────────────────────────────────────────────────
+function openImport(){
+  openModal(`
+    <div class="modal-header"><h3>Importar desde Excel</h3><button class="btn" onclick="closeModal()" style="border:none;font-size:16px;color:#9ca3af">✕</button></div>
+    <p style="font-size:11px;color:#6b7280;margin-bottom:12px;line-height:1.5">Columnas esperadas: Nombre · Fecha inicio · Fecha fin · Prioridad · Etiqueta · Responsable · Avance · Notas</p>
+    <div class="drop-zone" onclick="document.getElementById('importFile').click()">
+      <div style="font-size:24px;margin-bottom:6px">📂</div>
+      <p style="font-size:12px;color:#6b7280">Clic para seleccionar <b>.xlsx</b> o <b>.xls</b></p>
+      <input id="importFile" type="file" accept=".xlsx,.xls" style="display:none" onchange="handleImport(this)"/>
+    </div>
+    <div id="importPreview" style="margin-top:12px"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="importBtn" onclick="confirmImport()" style="display:none">Importar</button>
+    </div>`);
+}
+
+let importRows=[];
+function handleImport(input){
+  const file=input.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try{
+      const wb=XLSX.read(ev.target.result,{type:'binary'});
+      const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+      if(!data.length){ document.getElementById('importPreview').innerHTML='<p style="color:#dc2626;font-size:11px">Archivo vacío.</p>'; return; }
+      const norm=v=>(v||'').toString().trim();
+      const parsePrio=v=>{ const s=norm(v).toLowerCase(); const m=Object.keys(catalogs.priorities).find(p=>s.includes(p.toLowerCase().slice(0,3))); return m||Object.keys(catalogs.priorities)[1]; };
+      const parseTag=v=>{ const s=norm(v); return catalogs.tags.includes(s)?s:catalogs.tags[0]; };
+      const parseResp=v=>{ const s=norm(v); return catalogs.responsables.includes(s)?s:catalogs.responsables[0]; };
+      const parsePct=v=>{ const n=parseInt(norm(v)); return isNaN(n)?0:Math.min(100,Math.max(0,n)); };
+      const parseDate=v=>{ if(!v)return''; if(typeof v==='number'){const d=new Date(Math.round((v-25569)*86400*1000));return d.toISOString().split('T')[0];} const m=norm(v).match(/(\d{4}[-/]\d{2}[-/]\d{2})/);return m?m[1].replace(/\//g,'-'):''; };
+      importRows=data.map((row,i)=>{ const keys=Object.keys(row).map(k=>k.toLowerCase().trim()); const get=alts=>{ const k=keys.find(k=>alts.some(a=>k.includes(a))); return k?norm(row[Object.keys(row)[keys.indexOf(k)]]):''; };
+        return {id:Date.now()+i,name:get(['nombre','tarea','actividad','name','task'])||`Tarea ${i+1}`,
+          start:parseDate(row[Object.keys(row).find(k=>k.toLowerCase().includes('inicio')||k.toLowerCase().includes('start'))||'']),
+          end:parseDate(row[Object.keys(row).find(k=>k.toLowerCase().includes('fin')||k.toLowerCase().includes('end'))||'']),
+          priority:parsePrio(get(['prioridad','priority'])),tag:parseTag(get(['etiqueta','tag','categoria'])),
+          responsable:parseResp(get(['responsable','asignado','assignee'])),
+          pct:parsePct(get(['avance','pct','%','progreso','progress'])),notes:get(['notas','notes','comentarios'])};
+      });
+      document.getElementById('importPreview').innerHTML=`<p style="font-size:11px;color:#6b7280;margin-bottom:6px">${importRows.length} tareas detectadas</p>
+        <div style="max-height:150px;overflow-y:auto;border:1px solid #e5e7eb;border-radius:6px">
+          <table><thead><tr><th>Nombre</th><th>Responsable</th><th>Avance</th></tr></thead>
+          <tbody>${importRows.map(r=>`<tr><td>${r.name}</td><td style="color:#6b7280">${r.responsable}</td><td style="color:${progressColor(r.pct)};font-weight:600">${r.pct}%</td></tr>`).join('')}</tbody>
+        </table></div>`;
+      document.getElementById('importBtn').style.display='inline-flex';
+      document.getElementById('importBtn').textContent=`Importar ${importRows.length} tareas`;
+    }catch(e){ document.getElementById('importPreview').innerHTML='<p style="color:#dc2626;font-size:11px">No se pudo leer el archivo.</p>'; }
+  };
+  reader.readAsBinaryString(file);
+}
+
+function confirmImport(){
+  if(!importRows.length)return;
+  projects=projects.map(p=>p.id!==activeId?p:{...p,tasks:[...p.tasks,...importRows]});
+  saveProjects(); closeModal(); renderProject(); showToast(`${importRows.length} tareas importadas ✓`);
+}
+
+// ── SETTINGS ──────────────────────────────────────────────────────
+function openSettings(){ renderSettingsTab('responsables'); }
+
+function renderSettingsTab(tab){
+  const respList=catalogs.responsables.map(r=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:#f9fafb;border-radius:6px;margin-bottom:5px">
+    <span style="font-size:13px">${r}</span>
+    ${r!=='Sin asignar'?`<button class="btn btn-sm btn-danger" onclick="delCatalogItem('responsables','${r}')">✕</button>`:''}
+  </div>`).join('');
+
+  const tagList=`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${catalogs.tags.map(t=>`<span style="display:flex;align-items:center;gap:4px;font-size:12px;background:#f3f4f6;border-radius:20px;padding:4px 10px"><span>${t}</span><button onclick="delCatalogItem('tags','${t}')" style="background:none;border:none;cursor:pointer;color:#9ca3af;font-size:13px;padding:0;line-height:1">×</button></span>`).join('')}</div>`;
+
+  const prioList=Object.entries(catalogs.priorities).map(([name,color])=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 10px;background:#f9fafb;border-radius:6px;margin-bottom:5px">
+    <div style="width:12px;height:12px;border-radius:50%;background:${color};flex-shrink:0"></div>
+    <span style="font-size:13px;font-weight:600;flex:1">${name}</span>
+    <input type="color" value="${color}" onchange="updatePrioColor('${name}',this.value)" style="width:28px;height:24px;border-radius:4px;border:1px solid #e5e7eb;cursor:pointer;padding:1px"/>
+    <button class="btn btn-sm btn-danger" onclick="delCatalogItem('priorities','${name}')">✕</button>
+  </div>`).join('');
+
+  const tabs=['responsables','etiquetas','prioridades'];
+  const tabBtns=tabs.map(t=>`<button class="tab-btn${t===tab?' active':''}" onclick="renderSettingsTab('${t}')">${t.charAt(0).toUpperCase()+t.slice(1)}</button>`).join('');
+
+  let body='';
+  if(tab==='responsables') body=`${respList}<div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="newResp" placeholder="Nombre del responsable" style="flex:1" onkeydown="if(event.key==='Enter')addCatalogItem('responsables')"/><button class="btn btn-primary" onclick="addCatalogItem('responsables')">+ Agregar</button></div>`;
+  if(tab==='etiquetas') body=`${tagList}<div style="display:flex;gap:8px"><input class="input" id="newTag" placeholder="Nueva etiqueta" style="flex:1" onkeydown="if(event.key==='Enter')addCatalogItem('tags')"/><button class="btn btn-primary" onclick="addCatalogItem('tags')">+ Agregar</button></div>`;
+  if(tab==='prioridades') body=`${prioList}<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><input class="input" id="newPrioName" placeholder="Ej. Crítica" style="flex:1" onkeydown="if(event.key==='Enter')addCatalogItem('priorities')"/><input type="color" id="newPrioColor" value="#6b7280" style="width:36px;height:36px;border-radius:6px;border:1px solid #e5e7eb;cursor:pointer;padding:2px"/><button class="btn btn-primary" onclick="addCatalogItem('priorities')">+ Agregar</button></div>`;
+
+  openModal(`
+    <div class="modal-header"><h3>⚙ Configuración de catálogos</h3><button class="btn" onclick="closeModal()" style="border:none;font-size:16px;color:#9ca3af">✕</button></div>
+    <div class="tabs">${tabBtns}</div>
+    <div style="max-height:260px;overflow-y:auto">${body}</div>
+    <div class="modal-footer"><button class="btn" onclick="closeModal()">Cerrar</button></div>`);
+}
+
+function addCatalogItem(type){
+  if(type==='responsables'){
+    const v=document.getElementById('newResp').value.trim();
+    if(!v||catalogs.responsables.includes(v))return;
+    catalogs.responsables.push(v);
+  } else if(type==='tags'){
+    const v=document.getElementById('newTag').value.trim();
+    if(!v||catalogs.tags.includes(v))return;
+    catalogs.tags.push(v);
+  } else if(type==='priorities'){
+    const n=document.getElementById('newPrioName').value.trim();
+    const c=document.getElementById('newPrioColor').value;
+    if(!n||catalogs.priorities[n])return;
+    catalogs.priorities[n]=c;
+  }
+  saveCatalogs(); renderSettingsTab(type);
+}
+
+function delCatalogItem(type,val){
+  if(type==='responsables'){ if(val==='Sin asignar')return; catalogs.responsables=catalogs.responsables.filter(r=>r!==val); }
+  else if(type==='tags'){ catalogs.tags=catalogs.tags.filter(t=>t!==val); }
+  else if(type==='priorities'){ delete catalogs.priorities[val]; }
+  saveCatalogs(); renderSettingsTab(type);
+}
+
+function updatePrioColor(name,color){ catalogs.priorities[name]=color; saveCatalogs(); }
+
+// ── PDF / HTML EXPORT BUILDERS ────────────────────────────────────
+const sharedCss=`*{box-sizing:border-box;margin:0;padding:0}body{font-family:system-ui,-apple-system,Arial,sans-serif;color:#111;font-size:12px}table{width:100%;border-collapse:collapse}th{background:#f9fafb;padding:8px 10px;text-align:left;font-size:10px;color:#6b7280;border-bottom:2px solid #e5e7eb;font-weight:700;text-transform:uppercase;letter-spacing:.4px}td{padding:7px 10px;border-bottom:1px solid #f3f4f6;vertical-align:middle}.badge{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:2px 7px}.bar-wrap{display:flex;align-items:center;gap:6px}.bar-track{background:#f3f4f6;border-radius:3px;height:6px;overflow:hidden;flex:1;min-width:40px}.bar-fill{height:100%;border-radius:3px}.sub{color:#6b7280;font-size:11px;margin-bottom:16px}.footer{margin-top:24px;font-size:10px;color:#9ca3af;text-align:right;border-top:1px solid #f3f4f6;padding-top:10px}`;
+
+function buildTaskRows(tasks){
+  return [...tasks].sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(t=>{
+    const over=t.pct<100&&t.end&&t.end<today;
+    const pc=catalogs.priorities[t.priority]||'#6b7280', sc=statusColor(t.pct), pgc=progressColor(t.pct);
+    return `<tr><td>${t.start||'—'}</td><td style="color:${over?'#dc2626':'#374151'}">${t.end||'—'}</td><td><b>${t.name}</b></td><td><span class="badge" style="color:${pc};background:${pc}18">${t.priority}</span></td><td>${t.tag}</td><td>${t.responsable||'—'}</td><td><div class="bar-wrap"><div class="bar-track"><div class="bar-fill" style="width:${t.pct}%;background:${pgc}"></div></div><b style="color:${pgc}">${t.pct}%</b></div></td><td><span class="badge" style="color:${sc};background:${sc}18">${pctToStatus(t.pct)}</span></td></tr>`;
+  }).join('');
+}
+
+function buildTasksPdfHtml(project, tasks){
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${project.name} — Tareas</title><style>${sharedCss}body{padding:32px}h1{font-size:18px;font-weight:700;margin-bottom:4px}@media print{body{padding:16px}}</style></head><body>
+  <h1>${project.name} — Listado de Tareas</h1><div class="sub">Generado: ${new Date().toLocaleDateString('es-MX',{dateStyle:'long'})} · ${tasks.length} tarea${tasks.length!==1?'s':''}</div>
+  <table><thead><tr><th>Inicio</th><th>Fin</th><th>Actividad</th><th>Prioridad</th><th>Etiqueta</th><th>Responsable</th><th>Avance</th><th>Estado</th></tr></thead><tbody>${buildTaskRows(tasks)}</tbody></table>
+  <div class="footer">Exportado desde Gestor de Tareas · ${new Date().toLocaleDateString('es-MX')}</div></body></html>`;
+}
+
+function buildTasksWebHtml(project, tasks){
+  const avg=avgPct(tasks), pgc=progressColor(avg), total=tasks.length;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${project.name} — Tareas</title>
+  <style>${sharedCss}body{background:#f8fafc;padding:0}.header{background:#fff;border-bottom:1px solid #e5e7eb;padding:14px 24px}.header h1{font-size:18px;font-weight:700;display:flex;align-items:center;gap:10px}.dot{width:12px;height:12px;border-radius:50%;background:${project.color};display:inline-block}.page{max-width:1100px;margin:0 auto;padding:24px}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}.kpi{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 14px;text-align:center;min-width:80px}.kpi .v{font-size:20px;font-weight:700}.kpi .l{font-size:9px;color:#6b7280;text-transform:uppercase;margin-top:2px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;margin-bottom:16px}.tbl-wrap{overflow-x:auto}@media(max-width:640px){.page{padding:12px}th,td{font-size:11px;padding:5px 6px}}</style></head><body>
+  <div class="header"><h1><span class="dot"></span>${project.name} — Tareas</h1></div>
+  <div class="page">
+    <div class="sub">Generado: ${new Date().toLocaleDateString('es-MX',{dateStyle:'long'})} · ${total} tarea${total!==1?'s':''}</div>
+    <div class="kpis">
+      <div class="kpi"><div class="v">${total}</div><div class="l">Total</div></div>
+      <div class="kpi"><div class="v" style="color:#16a34a">${tasks.filter(t=>t.pct===100).length}</div><div class="l">Completadas</div></div>
+      <div class="kpi"><div class="v" style="color:#2563eb">${tasks.filter(t=>t.pct>0&&t.pct<100).length}</div><div class="l">En progreso</div></div>
+      <div class="kpi"><div class="v">${tasks.filter(t=>t.pct===0).length}</div><div class="l">Pendientes</div></div>
+      <div class="kpi"><div class="v" style="color:${pgc}">${avg}%</div><div class="l">Avance</div></div>
+    </div>
+    <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Actividad</th><th>Prioridad</th><th>Etiqueta</th><th>Responsable</th><th>Avance</th><th>Estado</th></tr></thead><tbody>${buildTaskRows(tasks)}</tbody></table></div></div>
+    <div class="footer">Exportado desde Gestor de Tareas · ${new Date().toLocaleDateString('es-MX')}</div>
+  </div></body></html>`;
+}
+
+function buildDashboardSvgs(project){
+  const tasks=project.tasks, total=tasks.length;
+  const done=tasks.filter(t=>t.pct===100).length;
+  const inprog=tasks.filter(t=>t.pct>0&&t.pct<100).length;
+  const pending=tasks.filter(t=>t.pct===0).length;
+  const avg=avgPct(tasks);
+  const respMap={}; tasks.forEach(t=>{ const r=t.responsable||'Sin asignar'; respMap[r]=(respMap[r]||0)+1; });
+  const respEntries=Object.entries(respMap).sort((a,b)=>b[1]-a[1]);
+  const statusData=[{l:'Completada',c:done,col:'#16a34a'},{l:'En progreso',c:inprog,col:'#2563eb'},{l:'Pendiente',c:pending,col:'#6b7280'}];
+  const prioData=Object.keys(catalogs.priorities).map(k=>({l:k,c:tasks.filter(t=>t.priority===k).length,col:catalogs.priorities[k]}));
+  const respData=respEntries.map(([r,c])=>({l:r==='Sin asignar'?'S/A':r.split(' ')[0],c,col:'#2563eb'}));
+
+  function bullet(pct){
+    const W=170,H=100,pad=14,bw=W-pad*2;
+    const ranges=[{end:40,col:'#fee2e2'},{end:75,col:'#fef9c3'},{end:100,col:'#dcfce7'}];
+    const trackY=28,barH=16; const xp=p=>pad+(p/100)*bw;
+    const col=progressColor(pct); const fillW=(pct/100)*bw;
+    const labelX=Math.min(pad+fillW,W-pad-2); const anchor=pct>90?'end':'middle';
+    const rects=ranges.map((r,i)=>`<rect x="${i===0?pad:xp(ranges[i-1].end)}" y="${trackY}" width="${xp(r.end)-(i===0?pad:xp(ranges[i-1].end))}" height="${barH}" fill="${r.col}"/>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${rects}<rect x="${pad}" y="${trackY}" width="${bw}" height="${barH}" fill="none" stroke="#e5e7eb" stroke-width="1"/><rect x="${pad}" y="${trackY+4}" width="${fillW}" height="${barH-8}" rx="2" fill="${col}"/><line x1="${xp(100)}" y1="${trackY-4}" x2="${xp(100)}" y2="${trackY+barH+4}" stroke="#374151" stroke-width="2.5" stroke-linecap="round"/><text x="${labelX}" y="${trackY-6}" text-anchor="${anchor}" font-size="12" font-weight="700" fill="${col}" font-family="Arial,sans-serif">${pct}%</text><text x="${pad}" y="${trackY+barH+13}" font-size="8" fill="#9ca3af" font-family="Arial,sans-serif">0%</text><text x="${xp(40)}" y="${trackY+barH+13}" text-anchor="middle" font-size="8" fill="#9ca3af" font-family="Arial,sans-serif">40%</text><text x="${xp(75)}" y="${trackY+barH+13}" text-anchor="middle" font-size="8" fill="#9ca3af" font-family="Arial,sans-serif">75%</text><text x="${xp(100)}" y="${trackY+barH+13}" text-anchor="end" font-size="8" fill="#9ca3af" font-family="Arial,sans-serif">100%</text>${[{c:'#fee2e2',l:'Bajo'},{c:'#fef9c3',l:'Medio'},{c:'#dcfce7',l:'Alto'}].map((lg,i)=>`<rect x="${pad+i*44}" y="${H-10}" width="8" height="7" fill="${lg.c}" stroke="#e5e7eb" stroke-width=".5"/><text x="${pad+i*44+10}" y="${H-3}" font-size="7.5" fill="#9ca3af" font-family="Arial,sans-serif">${lg.l}</text>`).join('')}</svg>`;
+  }
+
+  function cols(data){
+    const maxVal=Math.max(...data.map(d=>d.c),1);
+    const barW=32,gap=10,chartH=80,svgH=chartH+24,totalW=data.length*(barW+gap)+gap;
+    const bars=data.map((d,i)=>{ const bh=Math.max((d.c/maxVal)*chartH,d.c>0?3:0),x=i*(barW+gap)+gap,y=chartH-bh,lbl=d.l.length>7?d.l.slice(0,6)+'…':d.l; return `<rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="3" fill="${d.col}" opacity=".85"/>${d.c>0?`<text x="${x+barW/2}" y="${y-4}" text-anchor="middle" font-size="10" font-weight="700" fill="${d.col}" font-family="Arial,sans-serif">${d.c}</text>`:''}<text x="${x+barW/2}" y="${chartH+14}" text-anchor="middle" font-size="8.5" fill="#9ca3af" font-family="Arial,sans-serif">${lbl}</text>`; }).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.max(totalW,120)}" height="${svgH}" viewBox="0 0 ${Math.max(totalW,120)} ${svgH}">${bars}</svg>`;
+  }
+
+  return { bullet:bullet(avg), colStatus:cols(statusData), colPrio:cols(prioData), colResp:cols(respData), avg, total, done, inprog, pending, respEntries };
+}
+
+function buildDashboardPdfHtml(project){
+  const {bullet,colStatus,colPrio,colResp,avg,total,done,inprog,pending}=buildDashboardSvgs(project);
+  const tasks=project.tasks;
+  const overdue=tasks.filter(t=>t.pct<100&&t.end&&t.end<today);
+  const taskRows=[...tasks].sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(t=>{ const over=t.pct<100&&t.end&&t.end<today; const pgc=progressColor(t.pct),sc=statusColor(t.pct); return `<tr><td>${t.start||'—'}</td><td style="color:${over?'#dc2626':'#374151'}">${t.end||'—'}</td><td><b>${t.name}</b></td><td>${t.responsable||'—'}</td><td><div class="bar-wrap"><div class="bar-track" style="width:40px"><div class="bar-fill" style="width:${t.pct}%;background:${pgc}"></div></div><b style="color:${pgc}">${t.pct}%</b></div></td><td><span class="badge" style="color:${sc};background:${sc}18">${pctToStatus(t.pct)}</span></td></tr>`; }).join('');
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${project.name} — Dashboard</title><style>${sharedCss}body{padding:32px}h1{font-size:18px;font-weight:700;margin-bottom:4px}h2{font-size:11px;font-weight:700;margin:18px 0 8px;text-transform:uppercase;letter-spacing:.5px;color:#374151}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}.kpi{background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:10px 14px;text-align:center;min-width:85px}.kpi .v{font-size:22px;font-weight:700}.kpi .l{font-size:9px;color:#6b7280;text-transform:uppercase;margin-top:2px}.charts{display:grid;grid-template-columns:190px 1fr 1fr 1fr;gap:12px;margin-bottom:16px}.ch{border:1px solid #e5e7eb;border-radius:8px;padding:12px 8px;text-align:center}.ch-title{font-size:9px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px}@media print{body{padding:16px}}</style></head><body>
+  <h1>${project.name} — Dashboard</h1><div class="sub">Generado: ${new Date().toLocaleDateString('es-MX',{dateStyle:'long'})}${project.start?` · ${project.start} → ${project.end||'—'}`:''}</div>
+  <div class="kpis"><div class="kpi"><div class="v">${total}</div><div class="l">Total</div></div><div class="kpi"><div class="v" style="color:#16a34a">${done}</div><div class="l">Completadas</div></div><div class="kpi"><div class="v" style="color:#2563eb">${inprog}</div><div class="l">En progreso</div></div><div class="kpi"><div class="v">${pending}</div><div class="l">Pendientes</div></div><div class="kpi"><div class="v" style="color:${progressColor(avg)}">${avg}%</div><div class="l">Avance</div></div><div class="kpi"><div class="v" style="color:${overdue.length>0?'#dc2626':'#111'}">${overdue.length}</div><div class="l">Vencidas</div></div></div>
+  <div class="charts"><div class="ch"><div class="ch-title">Avance promedio</div>${bullet}</div><div class="ch"><div class="ch-title">Por estado</div>${colStatus}</div><div class="ch"><div class="ch-title">Por prioridad</div>${colPrio}</div><div class="ch"><div class="ch-title">Por responsable</div>${colResp}</div></div>
+  ${overdue.length>0?`<h2 style="color:#dc2626">Tareas vencidas</h2><ul style="margin:0 0 16px;padding-left:18px">${overdue.map(t=>`<li style="font-size:11px;color:#dc2626;margin-bottom:2px">${t.name} — ${t.end} — ${t.pct}%</li>`).join('')}</ul>`:''}
+  <h2>Listado de tareas</h2><table><thead><tr><th>Inicio</th><th>Fin</th><th>Actividad</th><th>Responsable</th><th>Avance</th><th>Estado</th></tr></thead><tbody>${taskRows}</tbody></table>
+  <div class="footer">Exportado desde Gestor de Tareas · ${new Date().toLocaleDateString('es-MX')}</div></body></html>`;
+}
+
+function buildDashboardWebHtml(project){
+  const {bullet,colStatus,colPrio,colResp,avg,total,done,inprog,pending,respEntries}=buildDashboardSvgs(project);
+  const tasks=project.tasks, pgc=progressColor(avg);
+  const overdue=tasks.filter(t=>t.pct<100&&t.end&&t.end<today);
+  const taskRows=[...tasks].sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(t=>{ const over=t.pct<100&&t.end&&t.end<today; const pgc2=progressColor(t.pct),sc=statusColor(t.pct); return `<tr><td>${t.start||'—'}</td><td style="color:${over?'#dc2626':'#374151'}">${t.end||'—'}</td><td><b>${t.name}</b></td><td>${t.responsable||'—'}</td><td><div class="bar-wrap"><div class="bar-track"><div class="bar-fill" style="width:${t.pct}%;background:${pgc2}"></div></div><b style="color:${pgc2}">${t.pct}%</b></div></td><td><span class="badge" style="color:${sc};background:${sc}18">${pctToStatus(t.pct)}</span></td></tr>`; }).join('');
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${project.name} — Dashboard</title>
+  <style>${sharedCss}body{background:#f8fafc;padding:0}.header{background:#fff;border-bottom:1px solid #e5e7eb;padding:14px 24px}.header h1{font-size:18px;font-weight:700;display:flex;align-items:center;gap:10px}.dot{width:12px;height:12px;border-radius:50%;background:${project.color};display:inline-block}.page{max-width:1100px;margin:0 auto;padding:24px}.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}.kpi{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:10px 14px;text-align:center;min-width:80px}.kpi .v{font-size:20px;font-weight:700}.kpi .l{font-size:9px;color:#6b7280;text-transform:uppercase;margin-top:2px}.charts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}.ch{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 8px;text-align:center}.ch-title{font-size:10px;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px;margin-bottom:16px}.tbl-wrap{overflow-x:auto}.alert{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:.75rem 1rem;margin-bottom:1rem}@media(max-width:640px){.page{padding:12px}.charts{grid-template-columns:1fr 1fr}th,td{font-size:11px;padding:5px 6px}}</style></head><body>
+  <div class="header"><h1><span class="dot"></span>${project.name} — Dashboard</h1></div>
+  <div class="page">
+    <div class="sub">Generado: ${new Date().toLocaleDateString('es-MX',{dateStyle:'long'})}${project.start?` · ${project.start} → ${project.end||'—'}`:''}</div>
+    <div class="kpis"><div class="kpi"><div class="v">${total}</div><div class="l">Total</div></div><div class="kpi"><div class="v" style="color:#16a34a">${done}</div><div class="l">Completadas</div></div><div class="kpi"><div class="v" style="color:#2563eb">${inprog}</div><div class="l">En progreso</div></div><div class="kpi"><div class="v">${pending}</div><div class="l">Pendientes</div></div><div class="kpi"><div class="v" style="color:${pgc}">${avg}%</div><div class="l">Avance</div></div><div class="kpi"><div class="v" style="color:${overdue.length>0?'#dc2626':'#111'}">${overdue.length}</div><div class="l">Vencidas</div></div></div>
+    <div class="charts"><div class="ch"><div class="ch-title">Avance promedio</div>${bullet}</div><div class="ch"><div class="ch-title">Por estado</div>${colStatus}</div><div class="ch"><div class="ch-title">Por prioridad</div>${colPrio}</div><div class="ch"><div class="ch-title">Por responsable</div>${colResp}</div></div>
+    ${overdue.length>0?`<div class="alert"><div style="font-size:11px;font-weight:700;color:#dc2626;margin-bottom:6px">VENCIDAS (${overdue.length})</div>${overdue.map(t=>`<div style="font-size:11px;color:#dc2626;padding:2px 0">• ${t.name} — ${t.end} — ${t.pct}%</div>`).join('')}</div>`:''}
+    <div class="card"><div style="font-size:12px;font-weight:600;margin-bottom:10px">Listado de tareas</div><div class="tbl-wrap"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Actividad</th><th>Responsable</th><th>Avance</th><th>Estado</th></tr></thead><tbody>${taskRows}</tbody></table></div></div>
+    <div class="footer">Exportado desde Gestor de Tareas · ${new Date().toLocaleDateString('es-MX')}</div>
+  </div></body></html>`;
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+renderHome();
+</script>
+</body>
+</html>
